@@ -15,6 +15,7 @@ class EccentricCompensation {
 public:
     
    
+    // Compensation starts disabled; G552 and G553 control it at runtime.
     boolean is_eccentric_compensation_enabled = false;
 
     

@@ -278,6 +278,7 @@ void plan_arc(
 
   #if ENABLED(TANGENT_MOTION)
     const bool tangent_enabled = tangent_motion.is_tangent_motion_enabled;
+    // Prerotate once per arc, then follow each queued segment's tangent.
     bool tangent_prerotated = false;
   #endif
 
@@ -381,7 +382,7 @@ void plan_arc(
             tangent_motion.head_tangent_to_path(current_position, raw);
             tangent_prerotated = true;
           }
-          raw.i = tangent_motion.tangent_angle_to_path(current_position, raw); // Seguir la tangente durante el arco tras una unica prerrotacion inicial
+          raw.i = tangent_motion.tangent_angle_to_path(current_position, raw); // Follow the tangent after a single initial prerotation.
         }
       #endif
 
@@ -422,7 +423,7 @@ void plan_arc(
         tangent_motion.head_tangent_to_path(current_position, raw);
         tangent_prerotated = true;
       }
-      raw.i = tangent_motion.tangent_angle_to_path(current_position, raw); // Mantener prerrotacion tambien en arcos de un solo segmento
+      raw.i = tangent_motion.tangent_angle_to_path(current_position, raw); // Keep prerotation for arcs represented by a single segment.
     }
   #endif
 
@@ -438,7 +439,7 @@ void plan_arc(
 
   //current_position = cart;
   current_position = raw;
-  current_position[3] = normalize_degrees(current_position[3]); // normalizo angulo del eje A al rango 0..360
+  current_position[3] = normalize_degrees(current_position[3]); // Normalize the A-axis angle to [0, 360).
   abce_pos_t machine_now = planner.get_axis_positions_mm();
   machine_now[3] = current_position[3];
   planner.set_machine_position_mm(machine_now);

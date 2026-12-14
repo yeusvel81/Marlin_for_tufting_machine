@@ -115,6 +115,7 @@ void GcodeSuite::G0_G1(TERN_(HAS_FAST_MOVES, const bool fast_move/*=false*/)) {
 
   #if ENABLED(TANGENT_MOTION)
 
+    // Align A before queuing the straight move; the following XY segment keeps that orientation.
     if (tangent_motion.is_tangent_motion_enabled) {
 
     tangent_motion.head_tangent_to_path(current_position, destination);

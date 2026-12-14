@@ -3690,17 +3690,17 @@
 
 
 
-// @section Tufting tangent orientation off axis A to the path of motion
+// @section Tufting: align the rotary A axis with the XY path
 #define TANGENT_MOTION
-#define A_rotation_feedrate_to_follow_tanget_motion 50.0f // mm/s o grados/s según configuración
+#define A_rotation_feedrate_to_follow_tanget_motion 50.0f // Rotary A-axis feedrate for tangent alignment.
 #define DEBUG_TANGENT_MOTION
 
 
 
-// @section Tufting needle deviation from center of rotation off axis A
+// @section Tufting: compensate for the needle offset from the A-axis center
 #define NEEDLE_ECCENTRIC_COMPENSATION_FEATURE
 #define DEBUG_NEEDLE_ECCENTRIC_COMPENSATION_FEATURE
-#define needle_deviation_from_center  10.0f
+#define needle_deviation_from_center  10.0f // Radial distance from the A-axis center to the needle tip, in mm.
 
 
 

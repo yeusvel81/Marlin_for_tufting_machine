@@ -29,6 +29,10 @@
 
 
  
+/**
+ * G550 enables automatic A-axis alignment; G551 disables it.
+ * This changes the runtime setting only. It does not enqueue a move.
+ */
 void GcodeSuite::G550_551(const bool state) {
 
   tangent_motion.is_tangent_motion_enabled = state;
@@ -38,7 +42,7 @@ void GcodeSuite::G550_551(const bool state) {
 
 
 /**
- * G550/G551: Perform Tangent orientation of tool axis A
+ * With alignment enabled, motion handlers orient the needle to the XY path.
  */
 
 

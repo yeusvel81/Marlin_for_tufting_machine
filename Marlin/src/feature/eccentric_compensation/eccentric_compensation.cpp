@@ -16,6 +16,7 @@ xyze_pos_t EccentricCompensation::eccentric_error(xyze_pos_t &current_position, 
   UNUSED(current_position);
   xyze_pos_t cartesian_eccentric_correction = { 0.0f, 0.0f, 0.0f, 0.0f };
 
+  // Skip the offset inside the 20 mm perimeter margin to avoid shifting a target at the travel boundary.
   const bool inside_safe_area =
     cartesian_position[X_AXIS] >= 20.0f && cartesian_position[X_AXIS] <= X_BED_SIZE - 20.0f
     && cartesian_position[Y_AXIS] >= 20.0f && cartesian_position[Y_AXIS] <= Y_BED_SIZE - 20.0f;
@@ -23,6 +24,7 @@ xyze_pos_t EccentricCompensation::eccentric_error(xyze_pos_t &current_position, 
   if (!inside_safe_area || !is_eccentric_compensation_enabled)
     return cartesian_eccentric_correction;
 
+  // Use the target A orientation for the needle offset before converting to motor coordinates.
   phi_2 = normalize_degrees(cartesian_position[3]);
 
   // The commanded cartesian target is the desired needle-tip position.

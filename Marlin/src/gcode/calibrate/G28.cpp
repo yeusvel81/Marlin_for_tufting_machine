@@ -262,6 +262,7 @@ void GcodeSuite::G28() {
   reset_stepper_timeout();
 
   #if ENABLED(NEEDLE_ECCENTRIC_COMPENSATION_FEATURE)
+    // Home in machine coordinates without applying a needle-tip offset.
     const bool eccentric_compensation_restore_state = eccentric_compensation.is_eccentric_compensation_enabled;
     eccentric_compensation.is_eccentric_compensation_enabled = false;
   #endif
@@ -591,6 +592,7 @@ void GcodeSuite::G28() {
 
   report_current_position();
 
+  // Preserve the operator's previous G552 / G553 setting after homing.
   TERN_(NEEDLE_ECCENTRIC_COMPENSATION_FEATURE, eccentric_compensation.is_eccentric_compensation_enabled = eccentric_compensation_restore_state);
 
   TERN_(FULL_REPORT_TO_HOST_FEATURE, set_and_report_grblstate(old_grblstate));

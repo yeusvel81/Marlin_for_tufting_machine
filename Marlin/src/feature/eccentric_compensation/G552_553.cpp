@@ -29,6 +29,10 @@
 
 
  
+/**
+ * G552 enables needle-offset compensation; G553 disables it.
+ * This changes future planner targets; neither command enqueues a move.
+ */
 void GcodeSuite::G552_553(const bool state) {
 
   eccentric_compensation.is_eccentric_compensation_enabled = state;
@@ -38,7 +42,7 @@ void GcodeSuite::G552_553(const bool state) {
   
 
 /**
- * G552/G553: Perform Eccentric Compensation for needle off axis A
+ * The correction keeps the off-center needle tip on the commanded XY path.
  */
 
 

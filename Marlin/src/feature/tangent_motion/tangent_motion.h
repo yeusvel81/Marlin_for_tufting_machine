@@ -14,8 +14,10 @@ class TangentMotion {
 public:
     
    
+    // Default runtime state; G550 and G551 override it without moving the head.
     boolean is_tangent_motion_enabled = true;
 
+    // Prerotate, then make the pending XY destination retain the reached A angle.
     void head_tangent_to_path(xyze_pos_t &current_position, xyze_pos_t &destination, const PlannerHints hints =  PlannerHints());
     
     void align_to_path(xyze_pos_t &current_position, xyze_pos_t &destination, PlannerHints hints =  PlannerHints());
