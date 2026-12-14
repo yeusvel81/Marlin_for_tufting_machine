@@ -1,6 +1,6 @@
-# MAGALS tufting firmware snapshot: FUNCIONA 2
+# MAGALS tufting firmware
 
-This branch preserves the local Marlin bugfix-2.1.x source used for the last
+MAGALS is a tufting adaptation of Marlin. This branch preserves the source used for the last
 documented Mega 2560 upload, on 2026-05-05 (Europe/Madrid). The original
 build completed at 21:41:56; the uploader recorded 133,846 flash bytes verified.
 Original local firmware.hex SHA-256: `ceff155a66718868214dbe69bf861345c990f9eb6260b291c15fc5ce2d28f0e9`.
