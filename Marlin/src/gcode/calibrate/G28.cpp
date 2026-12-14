@@ -52,8 +52,8 @@
   #include "../../feature/bltouch.h"
 #endif
 
-#if ENABLED(FT_MOTION)
-  #include "../../module/ft_motion.h"
+#if ENABLED(NEEDLE_ECCENTRIC_COMPENSATION_FEATURE)
+  #include "../../feature/eccentric_compensation/eccentric_compensation.h"
 #endif
 
 #include "../../lcd/marlinui.h"
@@ -61,7 +61,7 @@
 #if ENABLED(EXTENSIBLE_UI)
   #include "../../lcd/extui/ui_api.h"
 #elif ENABLED(DWIN_CREALITY_LCD)
-  #include "../../lcd/dwin/creality/dwin.h"
+  #include "../../lcd/e3v2/creality/dwin.h"
 #elif ENABLED(SOVOL_SV06_RTS)
   #include "../../lcd/sovol_rts/sovol_rts.h"
 #endif
@@ -88,8 +88,10 @@
                 fr_mm_s = HYPOT(minfr, minfr);
 
     // Set homing current to X and Y axis if defined
-    TERN_(X_HAS_HOME_CURRENT, set_homing_current(X_AXIS));
-    #if Y_HAS_HOME_CURRENT && NONE(CORE_IS_XY, MARKFORGED_XY, MARKFORGED_YX)
+    #if HAS_CURRENT_HOME(X)
+      set_homing_current(X_AXIS);
+    #endif
+    #if HAS_CURRENT_HOME(Y) && NONE(CORE_IS_XY, MARKFORGED_XY, MARKFORGED_YX)
       set_homing_current(Y_AXIS);
     #endif
 
@@ -111,8 +113,10 @@
 
     current_position.set(0.0, 0.0);
 
-    TERN_(X_HAS_HOME_CURRENT, restore_homing_current(X_AXIS));
-    #if Y_HAS_HOME_CURRENT && NONE(CORE_IS_XY, MARKFORGED_XY, MARKFORGED_YX)
+    #if HAS_CURRENT_HOME(X)
+      restore_homing_current(X_AXIS);
+    #endif
+    #if HAS_CURRENT_HOME(Y) && NONE(CORE_IS_XY, MARKFORGED_XY, MARKFORGED_YX)
       restore_homing_current(Y_AXIS);
     #endif
 
@@ -133,9 +137,6 @@
 
     // Disallow Z homing if X or Y homing is needed
     if (homing_needed_error(_BV(X_AXIS) | _BV(Y_AXIS))) return;
-
-    // Potentially disable Fixed-Time Motion for homing
-    TERN_(FT_MOTION, FTM_DISABLE_IN_SCOPE());
 
     sync_plan_position();
 
@@ -198,12 +199,11 @@
 #endif // IMPROVE_HOMING_RELIABILITY
 
 /**
- * G28: Auto Home
+ * G28: Home all axes according to settings
  *
- * Home all axes according to settings
+ * Parameters
  *
- * Parameters:
- *  None  Home all axes
+ *  None  Home to all axes with no parameters.
  *        With QUICK_HOME enabled XY will home together, then Z.
  *
  *  L<bool>   Force leveling state ON (if possible) or OFF after homing (Requires RESTORE_LEVELING_AFTER_G28 or ENABLE_LEVELING_AFTER_G28)
@@ -215,7 +215,7 @@
  *            fail with position unreachable due to probe/nozzle offset.  This
  *            can be used to avoid a model.
  *
- * Cartesian/SCARA parameters:
+ * Cartesian/SCARA parameters
  *
  *  X   Home to the X endstop
  *  Y   Home to the Y endstop
@@ -261,6 +261,11 @@ void GcodeSuite::G28() {
   // Count this command as movement / activity
   reset_stepper_timeout();
 
+  #if ENABLED(NEEDLE_ECCENTRIC_COMPENSATION_FEATURE)
+    const bool eccentric_compensation_restore_state = eccentric_compensation.is_eccentric_compensation_enabled;
+    eccentric_compensation.is_eccentric_compensation_enabled = false;
+  #endif
+
   #if NUM_AXES
 
     #if ENABLED(DUAL_X_CARRIAGE)
@@ -288,9 +293,6 @@ void GcodeSuite::G28() {
       motion_state_t saved_motion_state = begin_slow_homing();
     #endif
 
-    // Potentially disable Fixed-Time Motion for homing
-    TERN_(FT_MOTION, FTM_DISABLE_IN_SCOPE());
-
     // Always home with tool 0 active
     #if HAS_MULTI_HOTEND
       #if DISABLED(DELTA) || ENABLED(DELTA_HOME_TO_SAFE_ZONE)
@@ -298,8 +300,7 @@ void GcodeSuite::G28() {
       #endif
       // PARKING_EXTRUDER homing requires different handling of movement / solenoid activation, depending on the side of homing
       #if ENABLED(PARKING_EXTRUDER)
-        const bool homed_towards_tool = old_tool_index == TERN(X_HOME_TO_MIN, 0, 1),
-                   pe_final_change_must_unpark = parking_extruder_unpark_after_homing(old_tool_index, homed_towards_tool);
+        const bool pe_final_change_must_unpark = parking_extruder_unpark_after_homing(old_tool_index, X_HOME_DIR + 1 == old_tool_index * 2);
       #endif
       tool_change(0, true);
     #endif
@@ -502,6 +503,16 @@ void GcodeSuite::G28() {
 
       sync_plan_position();
 
+      #if HAS_Y_AXIS && HAS_HOME_OFFSET
+        if (doY && !NEAR_ZERO(home_offset.y)) {
+          const float y_offset_target = current_position.y;
+          current_position.y -= home_offset.y;
+          sync_plan_position();
+          const xy_pos_t y_home_offset_target = { current_position.x, y_offset_target };
+          do_blocking_move_to(y_home_offset_target);
+        }
+      #endif
+
     #endif
 
     /**
@@ -579,6 +590,8 @@ void GcodeSuite::G28() {
   TERN_(EXTENSIBLE_UI, ExtUI::onHomingDone());
 
   report_current_position();
+
+  TERN_(NEEDLE_ECCENTRIC_COMPENSATION_FEATURE, eccentric_compensation.is_eccentric_compensation_enabled = eccentric_compensation_restore_state);
 
   TERN_(FULL_REPORT_TO_HOST_FEATURE, set_and_report_grblstate(old_grblstate));
 

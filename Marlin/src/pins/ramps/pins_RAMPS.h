@@ -59,8 +59,6 @@
   #define BOARD_INFO_NAME "RAMPS 1.4"
 #endif
 
-#define BOARD_LCD_SERIAL_PORT 2
-
 //
 // Servos
 //
@@ -134,6 +132,14 @@
   #endif
 #endif
 
+#ifndef I_STOP_PIN
+  #ifndef I_MIN_PIN
+    #define I_MIN_PIN                         40  // A-
+  #endif
+  #ifndef I_MAX_PIN
+    #define I_MAX_PIN                         42  // A+
+  #endif
+#endif
 //
 // Z Probe (when not Z_MIN_PIN)
 //
@@ -286,8 +292,8 @@
 //
 // Misc. Functions
 //
-#ifndef SD_SS_PIN
-  #define SD_SS_PIN                      AUX3_06
+#ifndef SDSS
+  #define SDSS                           AUX3_06
 #endif
 #define LED_PIN                               13
 
@@ -486,15 +492,15 @@
 #endif
 
 //
-// AUX1    5V  GND D1  D0
+// AUX1    5V  GND D2  D1
 //          2   4   6   8
 //          1   3   5   7
 //         5V  GND A3  A4
 //
 #define AUX1_05                               57  // (A3)
-#define AUX1_06                                1  // TX0
+#define AUX1_06                                2
 #define AUX1_07                               58  // (A4)
-#define AUX1_08                                0  // RX0
+#define AUX1_08                                1
 
 //
 // AUX2    GND A9 D40 D42 A11
@@ -752,7 +758,7 @@
       #define BTN_EN1                    AUX4_04
       #define BTN_EN2                    AUX4_06
       #define BTN_ENC                    AUX4_03
-      #define LCD_SDSS_PIN             SD_SS_PIN
+      #define LCD_SDSS                      SDSS
       #define KILL_PIN               EXP2_08_PIN
       #undef LCD_PINS_EN                          // not used, causes false pin conflict report
 
@@ -762,7 +768,7 @@
       #define BTN_EN2                    AUX2_08
       #define BTN_ENC                         -1
 
-      #define LCD_SDSS_PIN             SD_SS_PIN
+      #define LCD_SDSS                      SDSS
       #ifndef SD_DETECT_PIN
         #define SD_DETECT_PIN        EXP2_07_PIN
       #endif
@@ -802,7 +808,7 @@
       #define BTN_EN2                EXP1_01_PIN
       #define BTN_ENC                EXP2_03_PIN
 
-      #define LCD_SDSS_PIN             SD_SS_PIN
+      #define LCD_SDSS                      SDSS
       #ifndef SD_DETECT_PIN
         #define SD_DETECT_PIN        EXP2_07_PIN
       #endif
@@ -832,7 +838,7 @@
 
       #elif ENABLED(FYSETC_MINI_12864)
 
-        // From https://wiki.fysetc.com/docs/Mini12864Panel
+        // From https://wiki.fysetc.com/Mini12864_Panel/
 
         #define DOGLCD_A0            EXP1_04_PIN
         #define DOGLCD_CS            EXP1_03_PIN
@@ -864,7 +870,7 @@
     #elif ENABLED(MINIPANEL)
 
       #ifndef BEEPER_PIN
-        #define BEEPER_PIN               AUX2_08
+        #define BEEPER_PIN           AUX2_08_PIN
       #endif
       #define LCD_BACKLIGHT_PIN          AUX2_10
 

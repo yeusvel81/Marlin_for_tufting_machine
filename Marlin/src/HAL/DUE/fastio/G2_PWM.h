@@ -26,7 +26,8 @@
  * PR #7500. It is hardwired for the PRINTRBOARD_G2 Motor Current needs.
  */
 
-#include <stdint.h>
+#include "../../../inc/MarlinConfigPre.h"
+#include "../../../module/stepper.h"
 
 #define PWM_PERIOD_US  100  // base repetition rate in micro seconds
 

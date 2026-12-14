@@ -49,6 +49,9 @@
   #include "../tft/touch.h"
 #endif
 
+#define LCD_BED_LEVELING_Z_TYPE float42_52
+#define LCD_BED_LEVELING_Z_STR(V) ftostr42_52(V)
+
 #if ENABLED(LCD_BED_LEVELING) && ANY(PROBE_MANUALLY, MESH_BED_LEVELING)
 
   #include "../../module/motion.h"
@@ -135,7 +138,7 @@
     //
     if (ui.should_draw()) {
       const float v = current_position.z;
-      MenuEditItemBase::draw_edit_screen(GET_TEXT_F(MSG_MOVE_Z), ftostr43sign(v + (v < 0 ? -0.0001f : 0.0001f), '+'));
+      MenuEditItemBase::draw_edit_screen(GET_TEXT_F(MSG_MOVE_Z), LCD_BED_LEVELING_Z_STR(v + (v < 0 ? -0.0001f : 0.0001f)));
     }
   }
 
@@ -222,7 +225,7 @@
     BACK_ITEM(MSG_BED_LEVELING);
     EDIT_ITEM(uint8, MSG_MESH_X, &xind, 0, (GRID_MAX_POINTS_X) - 1);
     EDIT_ITEM(uint8, MSG_MESH_Y, &yind, 0, (GRID_MAX_POINTS_Y) - 1);
-    EDIT_ITEM_FAST(float43, MSG_MESH_EDIT_Z, &bedlevel.z_values[xind][yind], -(LCD_PROBE_Z_RANGE) * 0.5, (LCD_PROBE_Z_RANGE) * 0.5, refresh_planner);
+    EDIT_ITEM_FAST(LCD_BED_LEVELING_Z_TYPE, MSG_MESH_EDIT_Z, &bedlevel.z_values[xind][yind], -(LCD_PROBE_Z_RANGE) * 0.5, (LCD_PROBE_Z_RANGE) * 0.5, refresh_planner);
     END_MENU();
   }
 
@@ -299,12 +302,7 @@ void menu_probe_level() {
       // Mesh Bed Leveling Z-Offset
       //
       #if ENABLED(MESH_BED_LEVELING)
-        #if WITHIN(PROBE_OFFSET_ZMIN, -9, 9)
-          #define LCD_Z_OFFSET_TYPE float43    // Values from -9.000 to +9.000
-        #else
-          #define LCD_Z_OFFSET_TYPE float42_52 // Values from -99.99 to 99.99
-        #endif
-        EDIT_ITEM(LCD_Z_OFFSET_TYPE, MSG_MESH_Z_OFFSET, &bedlevel.z_offset, PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX);
+        EDIT_ITEM(LCD_BED_LEVELING_Z_TYPE, MSG_MESH_Z_OFFSET, &bedlevel.z_offset, PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX);
       #endif
 
     #endif
@@ -350,7 +348,7 @@ void menu_probe_level() {
     }
     else {
       #if HAS_BED_PROBE
-        EDIT_ITEM_N(LCD_Z_OFFSET_TYPE, Z_AXIS, MSG_ZPROBE_OFFSET_N, &probe.offset.z, PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX);
+        EDIT_ITEM_N(LCD_BED_LEVELING_Z_TYPE, Z_AXIS, MSG_ZPROBE_OFFSET_N, &probe.offset.z, PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX);
       #endif
     }
 

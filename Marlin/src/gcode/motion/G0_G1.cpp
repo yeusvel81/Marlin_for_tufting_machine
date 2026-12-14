@@ -22,6 +22,7 @@
 
 #include "../gcode.h"
 #include "../../module/motion.h"
+#include "../../feature/angle_utils.h"
 
 #include "../../MarlinCore.h"
 
@@ -43,6 +44,20 @@ extern xyze_pos_t destination;
 
 #if ENABLED(VARIABLE_G0_FEEDRATE)
   feedRate_t fast_move_feedrate = MMM_TO_MMS(G0_FEEDRATE);
+#endif
+
+
+#if ENABLED(TANGENT_MOTION)
+  
+    #include "../../feature/tangent_motion/tangent_motion.h"
+    #include "../../module/planner.h"
+   
+#endif
+
+#if ENABLED(NEEDLE_ECCENTRIC_COMPENSATION_FEATURE)
+  
+    #include "../../feature/eccentric_compensation/eccentric_compensation.h" 
+   
 #endif
 
 /**
@@ -74,6 +89,7 @@ void GcodeSuite::G0_G1(TERN_(HAS_FAST_MOVES, const bool fast_move/*=false*/)) {
         feedrate_mm_s = MMM_TO_MMS(G0_FEEDRATE);  // Get the fixed G0 feedrate
       #endif
     }
+
   #endif
 
   #if ALL(FWRETRACT, FWRETRACT_AUTORETRACT)
@@ -95,6 +111,23 @@ void GcodeSuite::G0_G1(TERN_(HAS_FAST_MOVES, const bool fast_move/*=false*/)) {
     }
 
   #endif // FWRETRACT
+
+
+  #if ENABLED(TANGENT_MOTION)
+
+    if (tangent_motion.is_tangent_motion_enabled) {
+
+    tangent_motion.head_tangent_to_path(current_position, destination);
+    
+
+    }
+
+  #endif 
+
+  // Normalize A before queueing the move so the planner target and the eventual
+  // current_position assignment both end in the same 0..360 reference frame.
+  destination[3] = normalize_degrees(destination[3]);
+  
 
   #if ANY(IS_SCARA, POLAR)
     fast_move ? prepare_fast_move_to_destination() : prepare_line_to_destination();

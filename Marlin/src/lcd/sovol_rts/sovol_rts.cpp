@@ -38,6 +38,7 @@ RTS rts;
 #include <WString.h>
 #include <stdio.h>
 #include <string.h>
+#include "../../MarlinCore.h"
 #include "../../sd/cardreader.h"
 #include "../../module/temperature.h"
 #include "../../module/planner.h"
@@ -121,6 +122,7 @@ bool card_insert_st;
 bool sd_printing;
 
 int16_t fan_speed;
+char cmd[MAX_CMD_SIZE + 16];
 
 inline void RTS_line_to_current(const AxisEnum axis) {
   if (!planner.is_full())
@@ -170,7 +172,7 @@ void RTS::sdCardInit() {
       // Clear the file name displayed in the print interface
       sendData(0, PRINT_FILE_TEXT_VP + j);
     }
-    lcd_sd_status = card.isInserted();
+    lcd_sd_status = IS_SD_INSERTED();
   }
   else {
     // Clean all filename Icons
@@ -185,7 +187,7 @@ bool RTS::sdDetected() {
   static bool state = false, stable = false, was_present = false;
   static millis_t stable_ms = 0;
 
-  const bool present = card.isInserted();
+  const bool present = IS_SD_INSERTED();
   if (present != was_present)
     stable = false;
   else if (!stable) {
@@ -257,7 +259,7 @@ void RTS::init() {
         inStop = -1;
         inInc = -1;
       }
-      FLIP(zig);
+      zig ^= true;
       for (int8_t x = inStart; x != inStop; x += inInc) {
         sendData(bedlevel.z_values[x][y] * 100, AUTO_BED_LEVEL_1POINT_VP + showcount * 2);
         showcount++;
@@ -517,9 +519,9 @@ void RTS::sdCardStop() {
   updateTempE0();
   updateTempBed();
   thermalManager.zero_fan_speeds();
-  marlin.end_waiting();
+  wait_for_heatup = wait_for_user = false;
   poweroff_continue = false;
-  #if ALL(HAS_MEDIA, POWER_LOSS_RECOVERY)
+  #if ALL(SDSUPPORT, POWER_LOSS_RECOVERY)
     if (card.flag.mounted) card.removeJobRecoveryFile();
   #endif
   #ifdef EVENT_GCODE_SD_STOP
@@ -837,7 +839,7 @@ void RTS::handleData() {
     #endif
 
     case Heater0LoadEnterKey:
-      filament_load_0 = float(recdat.data[0]) * 0.1f;
+      filament_load_0 = float(recdat.data[0]) / 10.0f;
       break;
 
     case AxisPageSelectKey: // Mobile shaft interface
@@ -893,7 +895,7 @@ void RTS::handleData() {
           break;
 
         case 4: // Go to Advanced Settings
-          TERN_(LIN_ADVANCE, sendData(planner.get_advance_k() * 100, Advance_K_VP));
+          TERN_(LIN_ADVANCE, sendData(planner.extruder_advance_K[0] * 100, Advance_K_VP));
           gotoPage(ID_AdvWarn_L, ID_AdvWarn_D);
           break;
 
@@ -947,7 +949,7 @@ void RTS::handleData() {
     #if HAS_X_AXIS
       case XaxismoveKey: {
         waitway = 4;
-        current_position.x = float(recdat.data[0] >= 32768 ? recdat.data[0] - 65536 : recdat.data[0]) * 0.1f;
+        current_position.x = float(recdat.data[0] >= 32768 ? recdat.data[0] - 65536 : recdat.data[0]) / 10.0f;
         LIMIT(current_position.x, X_MIN_POS, X_MAX_POS);
         RTS_line_to_current(X_AXIS);
         sendData(current_position.x * 10.0f, AXIS_X_COORD_VP);
@@ -959,7 +961,7 @@ void RTS::handleData() {
     #if HAS_Y_AXIS
       case YaxismoveKey: {
         waitway = 4;
-        current_position.y = float(recdat.data[0]) * 0.1f;
+        current_position.y = float(recdat.data[0]) / 10.0f;
         LIMIT(current_position.y, Y_MIN_POS, Y_MAX_POS);
         RTS_line_to_current(Y_AXIS);
         sendData(current_position.y * 10.0f, AXIS_Y_COORD_VP);
@@ -971,7 +973,7 @@ void RTS::handleData() {
     #if HAS_Z_AXIS
       case ZaxismoveKey: {
         waitway = 4;
-        current_position.z = float(recdat.data[0]) * 0.1f;
+        current_position.z = float(recdat.data[0]) / 10.0f;
         LIMIT(current_position.z, Z_MIN_POS, Z_MAX_POS);
         RTS_line_to_current(Z_AXIS);
         sendData(current_position.z * 10.0f, AXIS_Z_COORD_VP);
@@ -1092,7 +1094,7 @@ void RTS::handleData() {
           thermalManager.disable_all_heaters();
           print_job_timer.reset();
 
-          #if ALL(HAS_MEDIA, POWER_LOSS_RECOVERY)
+          #if ALL(SDSUPPORT, POWER_LOSS_RECOVERY)
             if (card.flag.mounted) {
               card.removeJobRecoveryFile();
               recovery.info.valid_head = 0;
@@ -1101,7 +1103,7 @@ void RTS::handleData() {
             }
           #endif
 
-          marlin.end_waiting();
+          wait_for_heatup = wait_for_user = false;
           print_state = 0;
           break;
       }
@@ -1205,7 +1207,7 @@ void RTS::handleData() {
               inStop = -1;
               inInc = -1;
             }
-            FLIP(zig);
+            zig ^= true;
             for (int8_t x = inStart; x != inStop; x += inInc) {
               sendData(bedlevel.z_values[x][y] * 100, AUTO_BED_LEVEL_1POINT_VP + showcount * 2);
               showcount++;
@@ -1228,7 +1230,7 @@ void RTS::handleData() {
         case 1: { // PID
           #if ENABLED(PIDTEMP)
             const float hot_p = thermalManager.temp_hotend[0].pid.p() * 100.0f,
-                        hot_i = (thermalManager.temp_hotend[0].pid.i() * 0.125f * 10000.0f) + 0.00001f,
+                        hot_i = (thermalManager.temp_hotend[0].pid.i() / 8.0f * 10000.0f) + 0.00001f,
                         hot_d = thermalManager.temp_hotend[0].pid.d() * 8.0f;
             sendData(hot_p, Nozzle_P_VP);
             sendData(hot_i, Nozzle_I_VP);
@@ -1237,7 +1239,7 @@ void RTS::handleData() {
 
           #if ENABLED(PIDTEMPBED)
             const float bed_p = thermalManager.temp_bed.pid.p() * 100.0f,
-                        bed_i = (thermalManager.temp_bed.pid.i() * 0.125f * 10000.0f) + 0.0001f,
+                        bed_i = (thermalManager.temp_bed.pid.i() / 8.0f * 10000.0f) + 0.0001f,
                         bed_d = thermalManager.temp_bed.pid.d() * 0.8f;
 
             sendData(bed_p, Hot_Bed_P_VP);
@@ -1291,7 +1293,7 @@ void RTS::handleData() {
 
         #if ENABLED(LIN_ADVANCE)
           case 7: // Confirm
-            sendData(planner.get_advance_k() * 100, Advance_K_VP);
+            sendData(planner.extruder_advance_K[0] * 100, Advance_K_VP);
             gotoPage(ID_Advanced_L, ID_Advanced_D);
             break;
         #endif
@@ -1305,51 +1307,51 @@ void RTS::handleData() {
       break;
 
     #if ENABLED(PIDTEMP)
-      case Nozzle_P: SET_HOTEND_PID(Kp, 0, float(recdat.data[0]) * 0.01f); thermalManager.updatePID(); break;
-      case Nozzle_I: SET_HOTEND_PID(Ki, 0, float(recdat.data[0]) * 8.0f * 0.0001f); thermalManager.updatePID(); break;
-      case Nozzle_D: SET_HOTEND_PID(Kd, 0, float(recdat.data[0]) * 0.125f); thermalManager.updatePID(); break;
+      case Nozzle_P: SET_HOTEND_PID(Kp, 0, float(recdat.data[0]) / 100.0f); thermalManager.updatePID(); break;
+      case Nozzle_I: SET_HOTEND_PID(Ki, 0, float(recdat.data[0]) * 8.0f / 10000.0f); thermalManager.updatePID(); break;
+      case Nozzle_D: SET_HOTEND_PID(Kd, 0, float(recdat.data[0]) / 8.0f); thermalManager.updatePID(); break;
     #endif
 
     #if ENABLED(PIDTEMPBED)
-      case Hot_Bed_P: thermalManager.temp_bed.pid.set_Kp(float(recdat.data[0]) * 0.01f); break;
-      case Hot_Bed_I: thermalManager.temp_bed.pid.set_Ki(float(recdat.data[0]) * 8.0f * 0.0001f); break;
-      case Hot_Bed_D: thermalManager.temp_bed.pid.set_Kd(float(recdat.data[0]) * 1.25); break;
+      case Hot_Bed_P: thermalManager.temp_bed.pid.Kp = float(recdat.data[0]) / 100.0f; break;
+      case Hot_Bed_I: thermalManager.temp_bed.pid.Ki = float(recdat.data[0]) * 8.0f / 10000.0f; break;
+      case Hot_Bed_D: thermalManager.temp_bed.pid.Kd = float(recdat.data[0]) / 0.8f; break;
     #endif
 
     #if HAS_X_AXIS
       case Vmax_X: planner.settings.max_feedrate_mm_s[X_AXIS] = recdat.data[0]; break;
       case Amax_X: planner.settings.max_acceleration_mm_per_s2[X_AXIS] = recdat.data[0]; break;
-      case Steps_X: planner.settings.axis_steps_per_mm[X_AXIS] = float(recdat.data[0]) * 0.1f; break;
+      case Steps_X: planner.settings.axis_steps_per_mm[X_AXIS] = float(recdat.data[0]) / 10.0f; break;
       #if ENABLED(CLASSIC_JERK)
-        case Jerk_X: planner.max_jerk.x = float(recdat.data[0]) * 0.1f; break;
+        case Jerk_X: planner.max_jerk.x = float(recdat.data[0]) / 10.0f; break;
       #endif
     #endif
     #if HAS_Y_AXIS
       case Vmax_Y: planner.settings.max_feedrate_mm_s[Y_AXIS] = recdat.data[0]; break;
       case Amax_Y: planner.settings.max_acceleration_mm_per_s2[Y_AXIS] = recdat.data[0]; break;
-      case Steps_Y: planner.settings.axis_steps_per_mm[Y_AXIS] = float(recdat.data[0]) * 0.1f; break;
+      case Steps_Y: planner.settings.axis_steps_per_mm[Y_AXIS] = float(recdat.data[0]) / 10.0f; break;
       #if ENABLED(CLASSIC_JERK)
-        case Jerk_Y: planner.max_jerk.y = float(recdat.data[0]) * 0.1f; break;
+        case Jerk_Y: planner.max_jerk.y = float(recdat.data[0]) / 10.0f; break;
       #endif
     #endif
     #if HAS_Z_AXIS
       case Vmax_Z: planner.settings.max_feedrate_mm_s[Z_AXIS] = recdat.data[0]; break;
       case Amax_Z: planner.settings.max_acceleration_mm_per_s2[Z_AXIS] = recdat.data[0]; break;
-      case Steps_Z: planner.settings.axis_steps_per_mm[Z_AXIS] = float(recdat.data[0]) * 0.1f; break;
+      case Steps_Z: planner.settings.axis_steps_per_mm[Z_AXIS] = float(recdat.data[0]) / 10.0f; break;
       #if ENABLED(CLASSIC_JERK)
-        case Jerk_Z: planner.max_jerk.z = float(recdat.data[0]) * 0.1f; break;
+        case Jerk_Z: planner.max_jerk.z = float(recdat.data[0]) / 10.0f; break;
       #endif
     #endif
     #if HAS_HOTEND
       case Vmax_E: planner.settings.max_feedrate_mm_s[E_AXIS] = recdat.data[0]; break;
       case Amax_E: planner.settings.max_acceleration_mm_per_s2[E_AXIS] = recdat.data[0]; break;
-      case Steps_E: planner.settings.axis_steps_per_mm[E_AXIS] = float(recdat.data[0]) * 0.1f; break;
+      case Steps_E: planner.settings.axis_steps_per_mm[E_AXIS] = float(recdat.data[0]) / 10.0f; break;
       #if ENABLED(CLASSIC_JERK)
-        case Jerk_E: planner.max_jerk.e = float(recdat.data[0]) * 0.1f; break;
+        case Jerk_E: planner.max_jerk.e = float(recdat.data[0]) / 10.0f; break;
       #endif
       case A_Retract: planner.settings.retract_acceleration = recdat.data[0]; break;
       #if ENABLED(LIN_ADVANCE)
-        case Advance_K: planner.set_advance_k(float(recdat.data[0]) * 0.01f); break;
+        case Advance_K: planner.extruder_advance_K[0] = float(recdat.data[0]) / 100.0f; break;
       #endif
     #endif
     case Accel: planner.settings.acceleration = recdat.data[0]; break;
@@ -1363,7 +1365,7 @@ void RTS::handleData() {
           case 1: if (FILAMENT_IS_OUT()) break;
           case 2:
             updateTempE0();
-            marlin.end_waiting();
+            wait_for_heatup = wait_for_user = false;
             break;
           case 3: pause_menu_response = PAUSE_RESPONSE_EXTRUDE_MORE; break;
           case 4: pause_menu_response = PAUSE_RESPONSE_RESUME_PRINT; break;
@@ -1383,7 +1385,7 @@ void RTS::handleData() {
 
       case ZOffsetKey:
           last_zoffset = zprobe_zoffset;
-          zprobe_zoffset = float(recdat.data[0] >= 32767 ? recdat.data[0] - 65537 : recdat.data[0]) * 0.01f + 0.0001f;
+          zprobe_zoffset = float(recdat.data[0] >= 32767 ? recdat.data[0] - 65537 : recdat.data[0]) / 100.0f + 0.0001f;
           if (WITHIN(zprobe_zoffset, PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX))
             babystep.add_mm(Z_AXIS, zprobe_zoffset - last_zoffset);
           probe.offset.z = zprobe_zoffset;
@@ -1396,10 +1398,18 @@ void RTS::handleData() {
       case TMCDriver:
         switch (recdat.data[0]) {
           case 1:  // Current
-            TERN_(X_IS_TRINAMIC, sendData(stepperX.getMilliamps(), Current_X_VP));
-            TERN_(Y_IS_TRINAMIC, sendData(stepperY.getMilliamps(), Current_Y_VP));
-            TERN_(Z_IS_TRINAMIC, sendData(stepperZ.getMilliamps(), Current_Z_VP));
-            TERN_(E0_IS_TRINAMIC, sendData(stepperE0.getMilliamps(), Current_E_VP));
+            #if AXIS_IS_TMC(X)
+              sendData(stepperX.getMilliamps(), Current_X_VP);
+            #endif
+            #if AXIS_IS_TMC(Y)
+              sendData(stepperY.getMilliamps(), Current_Y_VP);
+            #endif
+            #if AXIS_IS_TMC(Z)
+              sendData(stepperZ.getMilliamps(), Current_Z_VP);
+            #endif
+            #if AXIS_IS_TMC(E0)
+              sendData(stepperE0.getMilliamps(), Current_E_VP);
+            #endif
             gotoPage(ID_DriverA_L, ID_DriverA_D);
             break;
 
@@ -1424,19 +1434,39 @@ void RTS::handleData() {
         }
         break;
 
-      case Current_X:    TERN_(X_IS_TRINAMIC,     queue.inject(TS(F("M906X"), int(recdat.data[0])))); break;
-      case Threshold_X:  TERN_(X_HAS_STEALTHCHOP, queue.inject(TS(F("M913X"), int(recdat.data[0])))); break;
-      case Sensorless_X: TERN_(X_SENSORLESS,      queue.inject(TS(F("M914X"), int(recdat.data[0])))); break;
+      #if AXIS_IS_TMC(X)
+        case Current_X:    sprintf_P(cmd, PSTR("M906 X%i"), recdat.data[0]); queue.inject(cmd); break;
+      #endif
+      #if X_HAS_STEALTHCHOP
+        case Threshold_X:  sprintf_P(cmd, PSTR("M913 X%i"), recdat.data[0]); queue.inject(cmd); break;
+      #endif
+      #if X_SENSORLESS
+        case Sensorless_X: sprintf_P(cmd, PSTR("M914 X%i"), recdat.data[0]); queue.inject(cmd); break;
+      #endif
 
-      case Current_Y:    TERN_(X_IS_TRINAMIC,     queue.inject(TS(F("M906Y"), int(recdat.data[0])))); break;
-      case Threshold_Y:  TERN_(Y_HAS_STEALTHCHOP, queue.inject(TS(F("M913Y"), int(recdat.data[0])))); break;
-      case Sensorless_Y: TERN_(Y_SENSORLESS,      queue.inject(TS(F("M914Y"), int(recdat.data[0])))); break;
+      #if AXIS_IS_TMC(Y)
+        case Current_Y:    sprintf_P(cmd, PSTR("M906 Y%i"), recdat.data[0]); queue.inject(cmd); break;
+      #endif
+      #if Y_HAS_STEALTHCHOP
+        case Threshold_Y:  sprintf_P(cmd, PSTR("M913 Y%i"), recdat.data[0]); queue.inject(cmd); break;
+      #endif
+      #if Y_SENSORLESS
+        case Sensorless_Y: sprintf_P(cmd, PSTR("M914 Y%i"), recdat.data[0]); queue.inject(cmd); break;
+      #endif
 
-      case Current_Z:    TERN_(Z_IS_TRINAMIC,     queue.inject(TS(F("M906Z"), int(recdat.data[0])))); break;
-      case Threshold_Z:  TERN_(Z_HAS_STEALTHCHOP, queue.inject(TS(F("M913Z"), int(recdat.data[0])))); break;
+      #if AXIS_IS_TMC(Z)
+        case Current_Z:    sprintf_P(cmd, PSTR("M906 Z%i"), recdat.data[0]); queue.inject(cmd); break;
+      #endif
+      #if Z_HAS_STEALTHCHOP
+        case Threshold_Z:  sprintf_P(cmd, PSTR("M913 Z%i"), recdat.data[0]); queue.inject(cmd); break;
+      #endif
 
-      case Current_E:    TERN_(AXIS_IS_TMC_E,     queue.inject(TS(F("M906E"), int(recdat.data[0])))); break;
-      case Threshold_E:  TERN_(E_HAS_STEALTHCHOP, queue.inject(TS(F("M913E"), int(recdat.data[0])))); break;
+      #if AXIS_IS_TMC(E0)
+        case Current_E:   sprintf_P(cmd, PSTR("M906 E%i"), recdat.data[0]); queue.inject(cmd); break;
+      #endif
+      #if E0_HAS_STEALTHCHOP
+        case Threshold_E: sprintf_P(cmd, PSTR("M913 E%i"), recdat.data[0]); queue.inject(cmd); break;
+      #endif
 
     #endif // HAS_TRINAMIC_CONFIG
 
@@ -1484,7 +1514,7 @@ void RTS::handleData() {
       sendData(cardRec.display_filename[cardRec.recordcount], PRINT_FILE_TEXT_VP);
 
       // Represents to update file list
-      if (update_sd && lcd_sd_status && card.isInserted()) {
+      if (update_sd && lcd_sd_status && IS_SD_INSERTED()) {
         for (uint16_t i = 0; i < cardRec.Filesum; i++) {
           delay(3);
           sendData(cardRec.display_filename[i], cardRec.addr[i]);
@@ -1616,7 +1646,7 @@ void RTS::onIdle() {
     }
   }
 
-  if (pause_action_flag && !sdcard_pause_check && marlin.printingIsPaused() && !planner.has_blocks_queued()) {
+  if (pause_action_flag && !sdcard_pause_check && printingIsPaused() && !planner.has_blocks_queued()) {
     pause_action_flag = false;
     queue.enqueue_now(F("G0 F3000 X0 Y0\nM18 S0"));
   }
@@ -1624,17 +1654,15 @@ void RTS::onIdle() {
   TERN_(HAS_Z_AXIS, sendData(current_position.z * 10.0f, AXIS_Z_COORD_VP));
 
   #if HAS_HOTEND
-    if (last_target_temperature[0] != thermalManager.degTargetHotend(0)) {
+    if (last_target_temperature[0] != thermalManager.degTargetHotend(0))
       last_target_temperature[0] = thermalManager.degTargetHotend(0);
-      updateTempE0();
-    }
+    updateTempE0();
   #endif
 
   #if HAS_HEATED_BED
-    if (last_target_temperature_bed != thermalManager.degTargetBed()) {
+    if (last_target_temperature_bed != thermalManager.degTargetBed())
       last_target_temperature_bed = thermalManager.degTargetBed();
-      updateTempBed();
-    }
+    updateTempBed();
   #endif
 
   #if HAS_HOTEND
@@ -1655,8 +1683,8 @@ void RTS_Update() {
   // Check the status of card
   rts.sdCardUpdate();
 
-  sd_printing = card.isStillPrinting();
-  card_insert_st = card.isInserted();
+  sd_printing = IS_SD_PRINTING();
+  card_insert_st = IS_SD_INSERTED();
 
   if (!card_insert_st && sd_printing) {
     rts.gotoPage(ID_MediaFail_L, ID_MediaFail_D);

@@ -53,10 +53,6 @@
     #undef NUM_SERVOS
     #define NUM_SERVOS INCREMENT(Z_PROBE_SERVO_NR)
   #endif
-  #if HAS_MAG_MOUNTED_SERVO_PROBE && NUM_SERVOS <= MAG_MOUNTED_PROBE_SERVO_NR
-    #undef NUM_SERVOS
-    #define NUM_SERVOS INCREMENT(MAG_MOUNTED_PROBE_SERVO_NR)
-  #endif
   #if ENABLED(CHAMBER_VENT) && NUM_SERVOS <= CHAMBER_VENT_SERVO_NR
     #undef NUM_SERVOS
     #define NUM_SERVOS INCREMENT(CHAMBER_VENT_SERVO_NR)
@@ -105,14 +101,9 @@
   #endif
 #endif
 
-#if !(ANY(HAS_BED_PROBE, BACKLASH_GCODE) || (ENABLED(EXTENSIBLE_UI) && ANY(MESH_BED_LEVELING, AUTO_BED_LEVELING_UBL)))
-  #undef Z_PROBE_FEEDRATE_FAST
-  #undef Z_PROBE_FEEDRATE_SLOW
-#endif
 #if !HAS_BED_PROBE
   #undef BABYSTEP_ZPROBE_OFFSET
   #undef PROBING_USE_CURRENT_HOME
-  #undef FTM_HOME_AND_PROBE
 #endif
 #if !HAS_STOWABLE_PROBE
   #undef PROBE_DEPLOY_STOW_MENU
@@ -236,17 +227,10 @@
   #undef FWRETRACT
   #undef LCD_SHOW_E_TOTAL
   #undef LIN_ADVANCE
-  #undef SMOOTH_LIN_ADVANCE
   #undef MANUAL_E_MOVES_RELATIVE
-  #undef MPCTEMP
-  #undef MPC_AUTOTUNE
   #undef PID_EXTRUSION_SCALING
   #undef SHOW_TEMP_ADC_VALUES
   #undef STEALTHCHOP_E
-#endif
-
-#if DISABLED(NO_VOLUMETRICS)
-  #define HAS_VOLUMETRIC_EXTRUSION 1
 #endif
 
 #if !TEMP_SENSOR_CHAMBER
@@ -336,87 +320,6 @@
   #endif
 #endif
 
-// Fixed-Time Motion
-#if ENABLED(FT_MOTION)
-  #if HAS_X_AXIS
-    #define HAS_FTM_SHAPING 1
-    #define FTM_SHAPER_X
-  #endif
-  #if HAS_Y_AXIS
-    #define FTM_SHAPER_Y
-  #endif
-  #if !HAS_Z_AXIS
-    #undef FTM_SHAPER_Z
-  #endif
-  #if HAS_EXTRUDERS
-    #define FTM_HAS_LIN_ADVANCE 1
-  #else
-    #undef FTM_SHAPER_E
-  #endif
-  #if ENABLED(NO_STANDARD_MOTION)
-    #define FTM_HOME_AND_PROBE
-  #endif
-  #if ANY(FTM_SHAPER_EI, FTM_SHAPER_2HEI, FTM_SHAPER_3HEI)
-    #define HAS_FTM_EI_SHAPING 1
-  #endif
-
-  /**
-   * TMC2208 Direction-Flip Delay
-   *
-   * Some TMC2208 / TMC2208_STANDALONE drivers may require a short delay after a DIR change
-   * to prevent a standstill error, especially when using stealthChop (the standalone default).
-   *
-   * When enabled for an axis, FT Motion will hold that axis for > 750µs after a DIR change
-   * by holding its trajectory coordinate constant for a multiple of FTM_TS frames. For the
-   * default FTM_FS = 1000, it is a single 1ms frame.
-   *
-   * Other axes keep moving normally, and the wait is canceled if the axis flips again.
-   */
-  #if AXIS_DRIVER_TYPE_X(TMC2208) || AXIS_DRIVER_TYPE_X(TMC2208_STANDALONE)
-    #define FTM_DIR_CHANGE_HOLD_X 1
-  #endif
-  #if AXIS_DRIVER_TYPE_Y(TMC2208) || AXIS_DRIVER_TYPE_Y(TMC2208_STANDALONE)
-    #define FTM_DIR_CHANGE_HOLD_Y 1
-  #endif
-  #if AXIS_DRIVER_TYPE_Z(TMC2208) || AXIS_DRIVER_TYPE_Z(TMC2208_STANDALONE)
-    #define FTM_DIR_CHANGE_HOLD_Z 1
-  #endif
-  #if HAS_E_DRIVER(TMC2208) || HAS_E_DRIVER(TMC2208_STANDALONE)
-    #define FTM_DIR_CHANGE_HOLD_E 1
-  #endif
-  #if ANY(FTM_DIR_CHANGE_HOLD_X, FTM_DIR_CHANGE_HOLD_Y, FTM_DIR_CHANGE_HOLD_Z, FTM_DIR_CHANGE_HOLD_E)
-    #define HAS_FTM_DIR_CHANGE_HOLD 1
-  #endif
-#endif
-
-// Standard Motion
-#if DISABLED(NO_STANDARD_MOTION)
-  #define HAS_STANDARD_MOTION 1
-#else
-  #undef LIN_ADVANCE
-  #undef SMOOTH_LIN_ADVANCE
-  #undef S_CURVE_ACCELERATION
-  #undef ADAPTIVE_STEP_SMOOTHING
-  #undef INPUT_SHAPING_X
-  #undef INPUT_SHAPING_Y
-  #undef INPUT_SHAPING_Z
-  #undef INPUT_SHAPING_E_SYNC
-#endif
-
-// Linear advance uses Jerk since E is an isolated axis
-#if ANY(FTM_HAS_LIN_ADVANCE, LIN_ADVANCE)
-  #define HAS_LIN_ADVANCE_K 1
-#endif
-// Linear Advance without smoothing
-#if ENABLED(LIN_ADVANCE) && DISABLED(SMOOTH_LIN_ADVANCE)
-  #define HAS_ROUGH_LIN_ADVANCE 1
-#endif
-
-// ZV Input Shaping for Standard Motion
-#if ANY(INPUT_SHAPING_X, INPUT_SHAPING_Y, INPUT_SHAPING_Z)
-  #define HAS_ZV_SHAPING 1
-#endif
-
 // Use Junction Deviation for motion if Jerk is disabled
 #if DISABLED(CLASSIC_JERK)
   #define HAS_JUNCTION_DEVIATION 1
@@ -426,7 +329,8 @@
 #if HAS_EXTRUDERS && (ENABLED(CLASSIC_JERK) || (IS_KINEMATIC && DISABLED(LIN_ADVANCE)))
   #define HAS_CLASSIC_E_JERK 1
 #endif
-// E jerk is derived from JD factors
+
+// Linear advance uses Jerk since E is an isolated axis
 #if ALL(HAS_JUNCTION_DEVIATION, LIN_ADVANCE)
   #define HAS_LINEAR_E_JERK 1
 #endif
@@ -1103,14 +1007,11 @@
   #define HAS_RESUME_CONTINUE 1
 #endif
 
-// Color LEDs (with optional White channel)
-
 #if ANY(BLINKM, RGB_LED, RGBW_LED, PCA9632, PCA9533, NEOPIXEL_LED)
   #define HAS_COLOR_LEDS 1
 #else
   #undef LED_POWEROFF_TIMEOUT
 #endif
-
 #if ALL(HAS_RESUME_CONTINUE, PRINTER_EVENT_LEDS, HAS_MEDIA)
   #define HAS_LEDS_OFF_FLAG 1
 #endif
@@ -1185,9 +1086,6 @@
   #define _CUTTER_POWER_RPM     3
   #define _CUTTER_POWER(V)      _CAT(_CUTTER_POWER_, V)
   #define CUTTER_UNIT_IS(V)    (_CUTTER_POWER(CUTTER_POWER_UNIT) == _CUTTER_POWER(V))
-  #if DEFAULT_ACCELERATION_SPINDLE
-    #define HAS_SPINDLE_ACCELERATION 1
-  #endif
 #endif
 
 #if !defined(__AVR__) || !defined(USBCON)
@@ -1207,7 +1105,7 @@
   #undef SERIAL_XON_XOFF
 #endif
 
-#if ENABLED(HOST_PROMPT_SUPPORT)
+#if ENABLED(HOST_PROMPT_SUPPORT) && DISABLED(EMERGENCY_PARSER)
   #define HAS_GCODE_M876 1
 #endif
 
@@ -1336,22 +1234,8 @@
   #define HOMING_BUMP_MM { 0, 0, 0 }
 #endif
 
-#if ENABLED(MULTI_VOLUME)
-  #define HAS_MULTI_VOLUME 1
-  #define SD_ONBOARD      101
-  #define USB_FLASH_DRIVE 102
-  #define DEFAULT_VOLUME_IS(N) (DEFAULT_VOLUME == N)
-  #define SHARED_VOLUME_IS(N) (DEFAULT_SHARED_VOLUME == N)
-#else
-  #define DEFAULT_VOLUME_IS(...) 0
-  #define SHARED_VOLUME_IS(...) 0
-#endif
-
-#if ANY(USB_FLASH_DRIVE_SUPPORT, VOLUME_USB_FLASH_DRIVE)
-  #define HAS_USB_FLASH_DRIVE 1
-  #if NONE(USE_OTG_USB_HOST, USE_UHS2_USB, USE_UHS3_USB)
-    #define USE_UHS2_USB
-  #endif
+#if ENABLED(USB_FLASH_DRIVE_SUPPORT) && NONE(USE_OTG_USB_HOST, USE_UHS3_USB)
+  #define USE_UHS2_USB
 #endif
 
 /**
@@ -1408,7 +1292,7 @@
     #define MAXIMUM_STEPPER_RATE 150000
   #elif HAS_DRIVER(DRV8825)
     #define MAXIMUM_STEPPER_RATE 250000
-  #elif HAS_DRIVER(A4988) || HAS_DRIVER(A5984)
+  #elif HAS_DRIVER(A4988)
     #define MAXIMUM_STEPPER_RATE 500000
   #elif HAS_DRIVER(LV8729)
     #define MAXIMUM_STEPPER_RATE 1000000
@@ -1419,75 +1303,8 @@
   #endif
 #endif
 
-#if AXIS_IS_TMC(X)
-  #define X_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(Y)
-  #define Y_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(Z)
-  #define Z_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(I)
-  #define I_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(J)
-  #define J_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(K)
-  #define K_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(U)
-  #define U_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(V)
-  #define V_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(W)
-  #define W_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(X2)
-  #define X2_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(Y2)
-  #define Y2_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(Z2)
-  #define Z2_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(Z3)
-  #define Z3_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(Z4)
-  #define Z4_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(E0)
-  #define E0_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(E1)
-  #define E1_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(E2)
-  #define E2_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(E3)
-  #define E3_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(E4)
-  #define E4_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(E5)
-  #define E5_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(E6)
-  #define E6_IS_TRINAMIC 1
-#endif
-#if AXIS_IS_TMC(E7)
-  #define E7_IS_TRINAMIC 1
-#endif
-
 // Test for edge stepping on any axis
-#define AXIS_HAS_DEDGE(A) ALL(EDGE_STEPPING, A##_IS_TRINAMIC)
+#define AXIS_HAS_DEDGE(A) (ENABLED(EDGE_STEPPING) && AXIS_IS_TMC(A))
 
 #if ENABLED(DIRECT_STEPPING)
   #ifndef STEPPER_PAGES
@@ -1569,7 +1386,7 @@
   #if MB(MKS_MONSTER8_V1, BTT_SKR_MINI_E3_V1_0, BTT_SKR_MINI_E3_V1_2, BTT_SKR_MINI_E3_V2_0, BTT_SKR_MINI_E3_V3_0, BTT_SKR_MINI_E3_V3_0_1, BTT_SKR_E3_TURBO, BTT_OCTOPUS_V1_1, BTT_SKR_V3_0, BTT_SKR_V3_0_EZ, AQUILA_V101)
 
     #define LCD_SERIAL_PORT 1
-  #elif MB(CREALITY_V24S1_301, CREALITY_V24S1_301F4, CREALITY_F401RE, CREALITY_V422_GD32_MFL, CREALITY_V423, CREALITY_V427_GD32_MFL, CREALITY_CR4NTXXC10, CREALITY_CR4NS, MKS_ROBIN, PANOWIN_CUTLASS, KODAMA_BARDO)
+  #elif MB(CREALITY_V24S1_301, CREALITY_V24S1_301F4, CREALITY_F401RE, CREALITY_V423, CREALITY_CR4NTXXC10, CREALITY_CR4NS, MKS_ROBIN, PANOWIN_CUTLASS, KODAMA_BARDO)
     #define LCD_SERIAL_PORT 2
   #else
     #define LCD_SERIAL_PORT 3
@@ -1590,6 +1407,22 @@
 #if ENABLED(CONFIGURATION_EMBEDDING) && !defined(FORCE_CONFIG_EMBED) && (defined(__AVR__) || !HAS_MEDIA || ANY(SDCARD_READONLY, DISABLE_M503))
   #undef CONFIGURATION_EMBEDDING
   #define CANNOT_EMBED_CONFIGURATION defined(__AVR__)
+#endif
+
+// Input shaping
+#if ANY(INPUT_SHAPING_X, INPUT_SHAPING_Y, INPUT_SHAPING_Z)
+  #define HAS_ZV_SHAPING 1
+#endif
+
+// FT Motion unified window and batch size
+#if ENABLED(FT_MOTION)
+  #if HAS_X_AXIS
+    #define HAS_FTM_SHAPING 1
+  #endif
+  #if ENABLED(FTM_UNIFIED_BWS)
+    #define FTM_WINDOW_SIZE FTM_BW_SIZE
+    #define FTM_BATCH_SIZE  FTM_BW_SIZE
+  #endif
 #endif
 
 // Multi-Stepping Limit
@@ -1657,9 +1490,4 @@
   #endif
   #undef AUTO_REPORT_SD_STATUS
   #define AUTO_REPORT_SD_STATUS
-#endif
-
-// SPI Flash Backup
-#if ALL(SPI_FLASH, HAS_MEDIA, MARLIN_DEV_MODE)
-  #define SPI_FLASH_BACKUP 1
 #endif

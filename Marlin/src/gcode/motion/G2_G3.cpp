@@ -26,8 +26,16 @@
 
 #include "../gcode.h"
 #include "../../module/motion.h"
+#include "../../feature/angle_utils.h"
 #include "../../module/planner.h"
 #include "../../module/temperature.h"
+
+#if ENABLED(TANGENT_MOTION)
+  
+    #include "../../feature/tangent_motion/tangent_motion.h" 
+
+#endif
+
 
 #if N_ARC_CORRECTION < 1
   #undef N_ARC_CORRECTION
@@ -268,6 +276,11 @@ void plan_arc(
 
   xyze_pos_t raw;
 
+  #if ENABLED(TANGENT_MOTION)
+    const bool tangent_enabled = tangent_motion.is_tangent_motion_enabled;
+    bool tangent_prerotated = false;
+  #endif
+
   // Don't calculate rotation parameters for trivial single-segment arcs
   if (segments > 1) {
     // Vector rotation matrix values
@@ -321,7 +334,8 @@ void plan_arc(
       const millis_t ms = millis();
       if (ELAPSED(ms, next_idle_ms)) {
         next_idle_ms = ms + 200UL;
-        marlin.idle();
+        //marlin.idle();
+        idle();
       }
 
       #if N_ARC_CORRECTION > 1
@@ -361,6 +375,17 @@ void plan_arc(
         raw.e       = start_E + per_segment_E * i
       );
 
+      #if ENABLED(TANGENT_MOTION)
+        if (tangent_enabled) {
+          if (!tangent_prerotated) {
+            tangent_motion.head_tangent_to_path(current_position, raw);
+            tangent_prerotated = true;
+          }
+          raw.i = tangent_motion.tangent_angle_to_path(current_position, raw); // Seguir la tangente durante el arco tras una unica prerrotacion inicial
+        }
+      #endif
+
+
       apply_motion_limits(raw);
 
       #if HAS_LEVELING && !PLANNER_LEVELING
@@ -373,6 +398,16 @@ void plan_arc(
 
       if (!planner.buffer_line(raw, scaled_fr_mm_s, active_extruder, hints))
         break;
+      
+      
+      #if ENABLED(TANGENT_MOTION)
+        if (tangent_motion.is_tangent_motion_enabled) {
+          
+          current_position = raw;
+        
+        }
+
+      #endif
 
       hints.curve_radius = radius;
     }
@@ -380,6 +415,16 @@ void plan_arc(
 
   // Ensure last segment arrives at target location.
   raw = cart;
+
+  #if ENABLED(TANGENT_MOTION)
+    if (tangent_motion.is_tangent_motion_enabled) {
+      if (!tangent_prerotated) {
+        tangent_motion.head_tangent_to_path(current_position, raw);
+        tangent_prerotated = true;
+      }
+      raw.i = tangent_motion.tangent_angle_to_path(current_position, raw); // Mantener prerrotacion tambien en arcos de un solo segmento
+    }
+  #endif
 
   apply_motion_limits(raw);
 
@@ -391,7 +436,13 @@ void plan_arc(
   hints.safe_exit_speed_sqr = 0.0f;
   planner.buffer_line(raw, scaled_fr_mm_s, active_extruder, hints);
 
-  current_position = cart;
+  //current_position = cart;
+  current_position = raw;
+  current_position[3] = normalize_degrees(current_position[3]); // normalizo angulo del eje A al rango 0..360
+  abce_pos_t machine_now = planner.get_axis_positions_mm();
+  machine_now[3] = current_position[3];
+  planner.set_machine_position_mm(machine_now);
+      
 
 } // plan_arc
 
@@ -490,3 +541,8 @@ void GcodeSuite::G2_G3(const bool clockwise) {
 }
 
 #endif // ARC_SUPPORT
+
+
+
+
+

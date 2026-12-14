@@ -99,12 +99,7 @@ void RTS::onStartup() {
   sendData(StartSoundSet, SoundAddr);
   delay_ms(400); // Delay to allow screen to configure
 
-  #if ENABLED(CONFIGURABLE_MACHINE_NAME)
-    const MString<32> ready(marlin.machine_name, " Ready");
-    onStatusChanged(ready);
-  #else
-    onStatusChanged(F(MACHINE_NAME " Ready"));
-  #endif
+  onStatusChanged(MACHINE_NAME " Ready");
 
   sendData(100, FeedrateDisplay);
 
@@ -554,7 +549,7 @@ void RTS::sendData(const char c, const uint32_t addr, const uint8_t cmd/*=VarAdd
   sendData();
 }
 
-void RTS::sendData(const float f, const uint32_t addr, const uint8_t cmd/*=VarAddr_W*/) {
+void RTS::sendData(const_float_t f, const uint32_t addr, const uint8_t cmd/*=VarAddr_W*/) {
   int16_t n = f;
   if (cmd == VarAddr_W) {
     snddat.data[0] = n;
@@ -1257,7 +1252,7 @@ void RTS::handleData() {
           setTouchScreenConfiguration();
           break;
         case 21:
-          FLIP(dwin_settings.display_standby);
+          dwin_settings.display_standby ^= true;
           setTouchScreenConfiguration();
           break;
         case 22:

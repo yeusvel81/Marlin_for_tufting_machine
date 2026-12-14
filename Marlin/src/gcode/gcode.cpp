@@ -69,10 +69,6 @@ GcodeSuite gcode;
   #include "../feature/fancheck.h"
 #endif
 
-#if ENABLED(EXTENSIBLE_UI)
-  #include "../lcd/extui/ui_api.h" // for ExtUI::onLevelingDone
-#endif
-
 #include "../MarlinCore.h" // for idle, kill
 
 // Inactivity shutdown
@@ -104,10 +100,6 @@ relative_t GcodeSuite::axis_relative; // Init in constructor
   xyz_pos_t GcodeSuite::coordinate_system[MAX_COORDINATE_SYSTEMS];
 #endif
 
-#if ENABLED(GCODE_MACROS)
-  char GcodeSuite::macros[GCODE_MACROS_SLOTS][GCODE_MACROS_SLOT_SIZE + 1] = {{ 0 }};
-#endif
-
 void GcodeSuite::report_echo_start(const bool forReplay) { if (!forReplay) SERIAL_ECHO_START(); }
 void GcodeSuite::report_heading(const bool forReplay, FSTR_P const fstr, const bool eol/*=true*/) {
   if (forReplay) return;
@@ -130,13 +122,16 @@ void GcodeSuite::say_units() {
  * Return -1 if the T parameter is out of range
  */
 int8_t GcodeSuite::get_target_extruder_from_command() {
-  if (parser.seenval('T')) {
-    const int8_t e = parser.value_byte();
-    if (e < EXTRUDERS) return e;
-    SERIAL_ECHO_START();
-    SERIAL_ECHOLN(C('M'), parser.codenum, F(" " STR_INVALID_EXTRUDER " "), e);
-    return -1;
-  }
+  #if HAS_TOOLCHANGE
+    if (parser.seenval('T')) {
+      const int8_t e = parser.value_byte();
+      if (e < EXTRUDERS) return e;
+      SERIAL_ECHO_START();
+      SERIAL_CHAR('M'); SERIAL_ECHO(parser.codenum);
+      SERIAL_ECHOLNPGM(" " STR_INVALID_EXTRUDER " ", e);
+      return -1;
+    }
+  #endif
   return active_extruder;
 }
 
@@ -144,7 +139,6 @@ int8_t GcodeSuite::get_target_extruder_from_command() {
  * Get the target E stepper from the 'T' parameter.
  * If there is no 'T' parameter then dval will be substituted.
  * Returns -1 if the resulting E stepper index is out of range.
- * Use a default of -2 for silent failure.
  */
 int8_t GcodeSuite::get_target_e_stepper_from_command(const int8_t dval/*=-1*/) {
   const int8_t e = parser.intval('T', dval);
@@ -152,7 +146,7 @@ int8_t GcodeSuite::get_target_e_stepper_from_command(const int8_t dval/*=-1*/) {
   if (dval == -2) return dval;
 
   SERIAL_ECHO_START();
-  SERIAL_ECHO(C('M'), parser.codenum);
+  SERIAL_CHAR('M'); SERIAL_ECHO(parser.codenum);
   if (e == -1)
     SERIAL_ECHOLNPGM(" " STR_E_STEPPER_NOT_SPECIFIED);
   else
@@ -183,7 +177,7 @@ void GcodeSuite::get_destination_from_command() {
       if (skip_move)
         destination[i] = current_position[i];
       else
-        destination[i] = axis_is_relative((AxisEnum)i) ? current_position[i] + v : LOGICAL_TO_NATIVE(v, i);
+        destination[i] = axis_is_relative(AxisEnum(i)) ? current_position[i] + v : LOGICAL_TO_NATIVE(v, i);
     }
     else
       destination[i] = current_position[i];
@@ -201,7 +195,7 @@ void GcodeSuite::get_destination_from_command() {
 
   #if ENABLED(POWER_LOSS_RECOVERY) && !PIN_EXISTS(POWER_LOSS)
     // Only update power loss recovery on moves with E
-    if (recovery.enabled && card.isStillPrinting() && seen.e && (seen.x || seen.y))
+    if (recovery.enabled && IS_SD_PRINTING() && seen.e && (seen.x || seen.y))
       recovery.save();
   #endif
 
@@ -248,11 +242,11 @@ void GcodeSuite::get_destination_from_command() {
 }
 
 /**
- * Dwell waits immediately. It does not synchronize.
+ * Dwell waits immediately. It does not synchronize. Use M400 instead of G4
  */
-void GcodeSuite::dwell(const millis_t time) {
-  const millis_t start_ms = millis();
-  while (PENDING(millis(), start_ms, time)) marlin.idle();
+void GcodeSuite::dwell(millis_t time) {
+  time += millis();
+  while (PENDING(millis(), time)) idle();
 }
 
 /**
@@ -286,7 +280,7 @@ void GcodeSuite::dwell(const millis_t time) {
       #ifdef ACTION_ON_CANCEL
         hostui.cancel();
       #endif
-      marlin.kill(GET_TEXT_F(MSG_LCD_PROBING_FAILED));
+      kill(GET_TEXT_F(MSG_LCD_PROBING_FAILED));
     #endif
   }
 
@@ -324,7 +318,7 @@ void GcodeSuite::dwell(const millis_t time) {
 /**
  * Process the parsed command and dispatch it to its handler
  */
-void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
+void GcodeSuite::process_parsed_command(const bool no_ok/*=false*/) {
   TERN_(HAS_FANCHECK, fan_check.check_deferred_error());
 
   KEEPALIVE_STATE(IN_HANDLER);
@@ -463,8 +457,8 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 80: G80(); break;                                    // G80: Reset the current motion mode
       #endif
 
-      case 90: G90(); break;                                      // G90: Absolute Mode
-      case 91: G91(); break;                                      // G91: Relative Mode
+      case 90: set_relative_mode(false); break;                   // G90: Absolute Mode
+      case 91: set_relative_mode(true);  break;                   // G91: Relative Mode
 
       case 92: G92(); break;                                      // G92: Set current axis position(s)
 
@@ -474,6 +468,17 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 
       #if ENABLED(DEBUG_GCODE_PARSER)
         case 800: parser.debug(); break;                          // G800: G-Code Parser Test for G
+      #endif
+
+      
+      #if ENABLED ( TANGENT_MOTION )
+        case 550: G550_551(true); break;                           // G550: Enable Tangent Mode
+        case 551: G550_551(false); break;                          // G551: Disable Tangent Mode
+      #endif
+
+      #if ENABLED ( NEEDLE_ECCENTRIC_COMPENSATION_FEATURE )
+        case 552: G552_553(true); break;                           // G552: Enable ECCENTRIC COMPENSATION
+        case 553: G552_553(false); break;                          // G553: Disable ECCENTRIC COMPENSATION
       #endif
 
       default: parser.unknown_command_warning(); break;
@@ -587,7 +592,7 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 109: M109(); break;                                  // M109: Wait for hotend temperature to reach target
       #endif
 
-      case 105: M105(); no_ok = true; break;                      // M105: Report Temperatures (and say "ok")
+      case 105: M105(); return;                                   // M105: Report Temperatures (and say "ok")
 
       #if HAS_FAN
         case 106: M106(); break;                                  // M106: Fan On
@@ -597,11 +602,17 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
       case 110: M110(); break;                                    // M110: Set Current Line Number
       case 111: M111(); break;                                    // M111: Set debug level
 
-      case 108: M108(); break;                                    // M108: Cancel Waiting
-      case 112: M112(); break;                                    // M112: Full Shutdown
-      case 410: M410(); break;                                    // M410: Quickstop - Abort all the planned moves.
-      #if ENABLED(HOST_PROMPT_SUPPORT)
-        case 876: M876(); break;                                  // M876: Handle Host prompt responses
+      #if DISABLED(EMERGENCY_PARSER)
+        case 108: M108(); break;                                  // M108: Cancel Waiting
+        case 112: M112(); break;                                  // M112: Full Shutdown
+        case 410: M410(); break;                                  // M410: Quickstop - Abort all the planned moves.
+        #if ENABLED(HOST_PROMPT_SUPPORT)
+          case 876: M876(); break;                                // M876: Handle Host prompt responses
+        #endif
+      #else
+        case 108: case 112: case 410:
+        TERN_(HOST_PROMPT_SUPPORT, case 876:)
+        break;
       #endif
 
       #if ENABLED(HOST_KEEPALIVE_FEATURE)
@@ -715,7 +726,7 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         #endif
       #endif
 
-      #if HAS_VOLUMETRIC_EXTRUSION
+      #if DISABLED(NO_VOLUMETRICS)
         case 200: M200(); break;                                  // M200: Set filament diameter, E to cubic units
       #endif
 
@@ -824,10 +835,6 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 261: M261(); break;                                  // M261: Request data from an i2c slave
       #endif
 
-      #if ENABLED(I2C_SCANNER)
-        case 265: M265(); break;                                  // M265: I2C Scanner
-      #endif
-
       #if ENABLED(PREVENT_COLD_EXTRUSION)
         case 302: M302(); break;                                  // M302: Allow cold extrudes (set the minimum extrude temperature)
       #endif
@@ -920,14 +927,7 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
       #endif
 
       #if ENABLED(FT_MOTION)
-          case 493: M493(); break;                                // M493: Fixed-Time Motion control
-        #if ANY(FTM_SMOOTHING, FTM_POLYS)
-          case 494: M494(); break;                                // M494: Fixed-Time Motion extras
-        #endif
-        #if ENABLED(FTM_RESONANCE_TEST)
-          case 495: M495(); break;                                // M495: Resonance test for Input Shaping
-          case 496: M496(); break;                                // M496: Abort resonance test
-        #endif
+        case 493: M493(); break;                                  // M493: Fixed-Time Motion control
       #endif
 
       case 500: M500(); break;                                    // M500: Store settings in EEPROM
@@ -956,10 +956,6 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 
       #if ENABLED(SD_ABORT_ON_ENDSTOP_HIT)
         case 540: M540(); break;                                  // M540: Set abort on endstop hit for SD printing
-      #endif
-
-      #if ENABLED(CONFIGURABLE_MACHINE_NAME)
-        case 550: M550(); break;                                  // M550: Set machine name
       #endif
 
       #if HAS_ETHERNET
@@ -1040,7 +1036,7 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 871: M871(); break;                                  // M871: Print/reset/clear first layer temperature offset values
       #endif
 
-      #if HAS_LIN_ADVANCE_K
+      #if ENABLED(LIN_ADVANCE)
         case 900: M900(); break;                                  // M900: Set advance K factor.
       #endif
 
@@ -1066,15 +1062,12 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
           case 912: M912(); break;                                // M912: Clear TMC2130 prewarn triggered flags
         #endif
         #if ENABLED(HYBRID_THRESHOLD)
-          case 913: M913(); break;                                // M913: Set HYBRID_THRESHOLD speed
+          case 913: M913(); break;                                // M913: Set HYBRID_THRESHOLD speed.
         #endif
         #if USE_SENSORLESS
-          case 914: M914(); break;                                // M914: Set StallGuard sensitivity
+          case 914: M914(); break;                                // M914: Set StallGuard sensitivity.
         #endif
         case 919: M919(); break;                                  // M919: Set stepper Chopper Times
-        #if ENABLED(EDITABLE_HOMING_CURRENT)
-          case 920: M920(); break;                                // M920: Set Homing Current
-        #endif
       #endif
 
       #if HAS_MICROSTEPS

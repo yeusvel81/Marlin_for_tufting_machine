@@ -83,11 +83,13 @@ namespace ExtUI {
   }
 
   // For fancy LCDs include an icon ID, message, and translated button title
-  void onUserConfirmRequired(const int, const char * const cstr, FSTR_P const) {
+  void onUserConfirmRequired(const int icon, const char * const cstr, FSTR_P const fBtn) {
     onUserConfirmRequired(cstr);
+    UNUSED(icon); UNUSED(fBtn);
   }
-  void onUserConfirmRequired(const int, FSTR_P const fstr, FSTR_P const) {
+  void onUserConfirmRequired(const int icon, FSTR_P const fstr, FSTR_P const fBtn) {
     onUserConfirmRequired(fstr);
+    UNUSED(icon); UNUSED(fBtn);
   }
 
   #if ENABLED(ADVANCED_PAUSE_FEATURE)
@@ -140,7 +142,7 @@ namespace ExtUI {
   #endif
 
   #if HAS_MESH
-    void onMeshUpdate(const int8_t xpos, const int8_t ypos, const float zval) {
+    void onMeshUpdate(const int8_t xpos, const int8_t ypos, const_float_t zval) {
       screen.meshUpdate(xpos, ypos);
     }
 

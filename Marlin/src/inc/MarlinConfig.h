@@ -21,23 +21,11 @@
  */
 #pragma once
 
-/**
- * MarlinConfig.h
- *
- * Prefix header for all Marlin sources. Includes the following:
- *
- * Conditionals-6-type.h
- *   MarlinConfigPre-6-type.h
- *     Conditionals-5-post.h
- *       MarlinConfigPre.h
- *         ... (see the file) ...
- *       HAL.h
- *       pins.h
- *       HAL/timers.h
- *       HAL/spi_pins.h
- *     types.h
- */
+//
+// Prefix header for all Marlin sources
+//
 
+#include "MarlinConfigPre-6-type.h" // Include even with __MARLIN_DEPS__
 #include "Conditionals-6-type.h"
 
 #ifndef __MARLIN_DEPS__
@@ -52,7 +40,6 @@
   #include "../core/mstring.h"
   #include "../core/serial.h"
   #include "../core/endianness.h"
-  #include "../MarlinCore.h"
 
 #endif
 

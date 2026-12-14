@@ -35,6 +35,7 @@
   mesh_bed_leveling bedlevel;
 
   float mesh_bed_leveling::z_offset,
+        mesh_bed_leveling::catenary_amplitude = MESH_CATENARY_AMPLITUDE,
         mesh_bed_leveling::z_values[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y],
         mesh_bed_leveling::index_to_xpos[GRID_MAX_POINTS_X],
         mesh_bed_leveling::index_to_ypos[GRID_MAX_POINTS_Y];
@@ -49,10 +50,29 @@
 
   void mesh_bed_leveling::reset() {
     z_offset = 0;
-    ZERO(z_values);
+    apply_catenary_pattern(catenary_amplitude);
     #if ENABLED(EXTENSIBLE_UI)
       GRID_LOOP(x, y) ExtUI::onMeshUpdate(x, y, 0);
     #endif
+  }
+
+  void mesh_bed_leveling::apply_catenary_pattern(const_float_t amplitude) {
+    if (amplitude == 0) {
+      ZERO(z_values);
+      return;
+    }
+    static_assert(GRID_MAX_POINTS_X == 7 && GRID_MAX_POINTS_Y == 7, "apply_catenary_pattern expects a 7x7 mesh.");
+    static constexpr float profile[GRID_MAX_POINTS_Y][GRID_MAX_POINTS_X] = {
+      { 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, 0.0f },
+      { 0.0f, 10.0f, 15.0f, 20.0f, 15.0f, 10.0f, 0.0f },
+      { 0.0f, 10.0f, 15.0f, 20.0f, 15.0f, 10.0f, 0.0f },
+      { 0.0f, 10.0f, 15.0f, 20.0f, 15.0f, 10.0f, 0.0f },
+      { 0.0f, 10.0f, 15.0f, 20.0f, 15.0f, 10.0f, 0.0f },
+      { 0.0f, 10.0f, 15.0f, 20.0f, 15.0f, 10.0f, 0.0f },
+      { 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, 0.0f }
+    };
+
+    GRID_LOOP(x, y) z_values[x][y] = profile[y][x];
   }
 
   #if IS_CARTESIAN && DISABLED(SEGMENT_LEVELED_MOVES)
@@ -61,7 +81,7 @@
      * Prepare a mesh-leveled linear move in a Cartesian setup,
      * splitting the move where it crosses mesh borders.
      */
-    void mesh_bed_leveling::line_to_destination(const feedRate_t scaled_fr_mm_s, uint8_t x_splits, uint8_t y_splits) {
+    void mesh_bed_leveling::line_to_destination(const_feedRate_t scaled_fr_mm_s, uint8_t x_splits, uint8_t y_splits) {
       // Get current and destination cells for this line
       xy_uint8_t scel = cell_indexes(current_position), ecel = cell_indexes(destination);
       NOMORE(scel.x, GRID_MAX_CELLS_X - 1);
